@@ -1,0 +1,5 @@
+*
+!.gitignore
+!README.md
+!patch.py
+!requirements.txt
