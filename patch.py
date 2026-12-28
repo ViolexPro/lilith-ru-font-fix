@@ -191,16 +191,32 @@ def main():
     parser.add_argument('game', type=Path)
     parser.add_argument('--restore', action='store_true')
     args = parser.parse_args()
-    root = args.game.resolve()
+    apply(args.game, args.restore)
+
+
+def check_closed():
+    exe = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    result = subprocess.run([str(exe), "-NoProfile", "-NonInteractive", "-Command",
+        "if (Get-Process Lilith -ErrorAction SilentlyContinue) { exit 1 } else { exit 0 }"],
+        creationflags=subprocess.CREATE_NO_WINDOW)
+    if result.returncode:
+        sys.exit("Закройте Lilith и повторите попытку.")
+
+
+def apply(game, restore=False):
+    root = game.resolve()
     data = root / 'Lilith_Data'
     backup = root / 'Lilith-RU-backup'
     manifest = backup / 'installed.json'
     if not __debug__:
         sys.exit('Run without -O')
-    if 'lilith.exe' in subprocess.check_output(['powershell.exe', '-NoProfile', '-Command', 'if (Get-Process Lilith -ErrorAction SilentlyContinue) { Write-Output Lilith.exe } else { exit 0 }']).lower().decode('ascii', 'ignore'):
-        sys.exit('Закройте Lilith.')
+    check_closed()
+    if not restore and not (Path(os.environ["WINDIR"]) / "Fonts/segoepr.ttf").is_file():
+        sys.exit("В Windows нет шрифта Segoe Print. Восстановите стандартные шрифты Windows.")
+    if restore and not manifest.is_file():
+        sys.exit("В этой папке нет резервной копии установщика.")
     current = hashes(data)
-    if args.restore:
+    if restore:
         if hashes(backup) != ORIGINAL or current != json.loads(manifest.read_text()):
             sys.exit('Файлы изменились. Откат отменён.')
     elif current != ORIGINAL:
@@ -209,7 +225,7 @@ def main():
         work = Path(tmp)
         stage = work / 'stage'
         stage.mkdir()
-        if args.restore:
+        if restore:
             for n in ORIGINAL:
                 shutil.copy2(backup / n, stage / n)
         else:
@@ -228,6 +244,7 @@ def main():
         expected = hashes(stage)
         if hashes(data) != current:
             sys.exit('Файлы изменились во время сборки')
+        check_closed()
         changed = []
         try:
             for n in ORIGINAL:
@@ -240,6 +257,6 @@ def main():
             for n in changed:
                 os.replace(work / n, data / n)
             raise
-    print('Оригиналы восстановлены' if args.restore else 'Патч установлен')
+    print('Оригиналы восстановлены' if restore else 'Патч установлен')
 if __name__ == '__main__':
     main()
